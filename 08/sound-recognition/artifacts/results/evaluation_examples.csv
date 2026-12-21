@@ -1,0 +1,7 @@
+filename,true_label,top_1_label,top_1_confidence,top_2_label,top_2_confidence,top_3_label,top_3_confidence,is_correct,true_label_rank
+5-257839-A-14.wav,chirping_birds,chirping_birds,0.8723684720902075,clock_tick,0.04328998251116214,frog,0.043253394860632094,true,1
+5-193473-B-12.wav,crackling_fire,crackling_fire,0.8419649898657519,brushing_teeth,0.041869136491409734,footsteps,0.0418324684256788,true,1
+5-234855-A-25.wav,footsteps,footsteps,0.8010300752846087,clock_tick,0.10829351501417925,snoring,0.03985740104945858,true,1
+5-263490-A-25.wav,footsteps,train,0.8934208433208395,airplane,0.04432708670827143,washing_machine,0.044322221446631636,false,outside_top_3
+5-216368-A-28.wav,snoring,insects,0.8297039863285723,pig,0.04122538827870205,footsteps,0.041220298564835105,false,outside_top_3
+5-199284-B-45.wav,train,washing_machine,0.8182153979150842,train,0.11053403538524202,sea_waves,0.014964400501279711,false,2

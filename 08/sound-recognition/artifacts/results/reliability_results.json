@@ -1,0 +1,165 @@
+{
+  "generated_at_utc": "2026-11-08T14:43:04.162010+00:00",
+  "source_audio": "data/ESC-50/audio/1-17367-A-10.wav",
+  "model_path": "artifacts/model/sound_classifier.joblib",
+  "repeats_per_scenario": 5,
+  "noise_snr_db": 10.0,
+  "total_predictions": 30,
+  "all_rankings_consistent": true,
+  "cold_start_processing_ms": 320.4976659908425,
+  "warm_mean_processing_ms": 18.001580518040132,
+  "warm_p95_processing_ms": 18.588491406990215,
+  "warm_maximum_processing_ms": 18.6501669959398,
+  "scenarios": [
+    {
+      "name": "reference",
+      "description": "Unmodified reference recording.",
+      "duration_seconds": 5.0,
+      "top_predictions": [
+        {
+          "label": "rain",
+          "confidence": 0.8350113386605043
+        },
+        {
+          "label": "helicopter",
+          "confidence": 0.11258730272919897
+        },
+        {
+          "label": "door_wood_creaks",
+          "confidence": 0.015225383107835532
+        }
+      ],
+      "ranking_consistent": true,
+      "first_processing_ms": 320.4976659908425,
+      "mean_processing_ms": 78.79196659778245,
+      "p95_processing_ms": 260.11725779389957,
+      "maximum_processing_ms": 320.4976659908425,
+      "matches_reference_top_label": true
+    },
+    {
+      "name": "quiet",
+      "description": "Reference amplitude reduced by 40 dB before normalization.",
+      "duration_seconds": 5.0,
+      "top_predictions": [
+        {
+          "label": "rain",
+          "confidence": 0.8350114557889812
+        },
+        {
+          "label": "helicopter",
+          "confidence": 0.11258721754106517
+        },
+        {
+          "label": "door_wood_creaks",
+          "confidence": 0.015225372066198468
+        }
+      ],
+      "ranking_consistent": true,
+      "first_processing_ms": 17.90054200682789,
+      "mean_processing_ms": 17.984891799278557,
+      "p95_processing_ms": 18.073541999910958,
+      "maximum_processing_ms": 18.087167001795024,
+      "matches_reference_top_label": true
+    },
+    {
+      "name": "noisy",
+      "description": "Reference mixed with deterministic white noise at 10 dB SNR.",
+      "duration_seconds": 5.0,
+      "top_predictions": [
+        {
+          "label": "rain",
+          "confidence": 0.6497205230236387
+        },
+        {
+          "label": "vacuum_cleaner",
+          "confidence": 0.2385074512764652
+        },
+        {
+          "label": "engine",
+          "confidence": 0.08770726789065855
+        }
+      ],
+      "ranking_consistent": true,
+      "first_processing_ms": 18.282625009305775,
+      "mean_processing_ms": 18.135174803319387,
+      "p95_processing_ms": 18.323357799090445,
+      "maximum_processing_ms": 18.333540996536613,
+      "matches_reference_top_label": true
+    },
+    {
+      "name": "long",
+      "description": "Reference repeated to exceed the model interval by at least three times.",
+      "duration_seconds": 15.0,
+      "top_predictions": [
+        {
+          "label": "rain",
+          "confidence": 0.8350113386605043
+        },
+        {
+          "label": "helicopter",
+          "confidence": 0.11258730272919897
+        },
+        {
+          "label": "door_wood_creaks",
+          "confidence": 0.015225383107835532
+        }
+      ],
+      "ranking_consistent": true,
+      "first_processing_ms": 17.964041995583102,
+      "mean_processing_ms": 17.95410000195261,
+      "p95_processing_ms": 18.02349940116983,
+      "maximum_processing_ms": 18.028291000518948,
+      "matches_reference_top_label": true
+    },
+    {
+      "name": "silence",
+      "description": "Silent input outside the informative training distribution.",
+      "duration_seconds": 5.0,
+      "top_predictions": [
+        {
+          "label": "clock_alarm",
+          "confidence": 0.6328343876052499
+        },
+        {
+          "label": "crickets",
+          "confidence": 0.23244016168675696
+        },
+        {
+          "label": "door_wood_creaks",
+          "confidence": 0.08549641746395988
+        }
+      ],
+      "ranking_consistent": true,
+      "first_processing_ms": 17.368166998494416,
+      "mean_processing_ms": 17.209075202117674,
+      "p95_processing_ms": 17.49460060382262,
+      "maximum_processing_ms": 17.52620900515467,
+      "matches_reference_top_label": false
+    },
+    {
+      "name": "pure_tone",
+      "description": "One-kilohertz sine wave not represented by an ESC-50 class.",
+      "duration_seconds": 5.0,
+      "top_predictions": [
+        {
+          "label": "clock_alarm",
+          "confidence": 0.73694673800248
+        },
+        {
+          "label": "crickets",
+          "confidence": 0.09951530717525188
+        },
+        {
+          "label": "siren",
+          "confidence": 0.09927001058150926
+        }
+      ],
+      "ranking_consistent": true,
+      "first_processing_ms": 18.6501669959398,
+      "mean_processing_ms": 18.433491798350587,
+      "p95_processing_ms": 18.635691798408516,
+      "maximum_processing_ms": 18.6501669959398,
+      "matches_reference_top_label": false
+    }
+  ]
+}
