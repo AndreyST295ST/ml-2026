@@ -89,3 +89,40 @@ def test_not_quadrature_exact():
     sol = Solenoid(quadrant_policy="off")
     assert sol.is_quadrature_exact is False
     assert sol.as_dipole().is_quadrature_exact is True
+
+def test_crossed_solenoids_is_quadrature_exact_and_pure_sine():
+    """Две ортогональные катушки с токами cos/sin дают чистую 1-ю гармонику."""
+    from mag_nav import CrossedSolenoids, ab_from_source, harmonic_residual
+
+    src = CrossedSolenoids(
+        origin=np.zeros(3), n_turns=100, current=1.5, radius=0.05,
+        length=0.15, n_quad=64, quadrant_policy="off",
+    )
+    assert src.is_quadrature_exact is True
+    pts = np.array([[0.25, 0.30, 0.20], [0.50, 0.15, 0.40]])
+    fast = ab_from_source(src, pts)
+    slow = ab_from_source(src, pts, force_harmonic=True, n_harmonic=32)
+    assert fast.exact is True
+    assert np.allclose(fast.a, slow.a, rtol=1e-13)
+    assert np.allclose(fast.b, slow.b, rtol=1e-13)
+    _, rel = harmonic_residual(src, pts, n_harmonic=32)
+    assert np.all(rel < 1e-13), rel
+
+
+def test_crossed_solenoids_phase_offset_and_far_field_dipole():
+    """CrossedSolenoids с phase_offset согласован с field_at_phase и сходится к диполю."""
+    from mag_nav import CrossedSolenoids
+
+    src = CrossedSolenoids(
+        origin=np.zeros(3), n_turns=120, current=2.0, radius=0.04,
+        length=0.12, phase_offset=0.45, n_quad=64, quadrant_policy="off",
+    )
+    pts = np.array([[0.35, 0.25, 0.30]])
+    a, b = src.ab_vectors(pts)
+    for ph in (0.0, 0.7, 1.9, 4.2):
+        got = src.field_at_phase(pts, ph)
+        ref = a * np.cos(ph) + b * np.sin(ph)
+        assert np.allclose(got, ref, rtol=1e-13)
+
+    far_pts = np.array([[4.0, 3.0, 5.0]])
+    assert float(src.relative_deviation(far_pts, 0.3).item()) < 1e-3

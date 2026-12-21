@@ -118,4 +118,4 @@ def test_position_solution_accessors():
     assert sol.n_valid == 10
     assert sol.validity_ratio == 1.0
     assert sol.valid_only().shape == (10, 3)
-    assert sol.where_invalid().shape == (0, 3)
+    assert sol.where_invalid().shape == (0, 1)

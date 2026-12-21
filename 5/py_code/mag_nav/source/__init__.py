@@ -15,11 +15,12 @@ from .dipole import (
     dipole_from_current_loop,
     dipole_invariants,
 )
-from .solenoid import Solenoid, gauss_legendre, loop_field_cylindrical
+from .solenoid import CrossedSolenoids, Solenoid, gauss_legendre, loop_field_cylindrical
 
 __all__ = [
     "MagneticSource",
     "RotatingDipole",
+    "CrossedSolenoids",
     "Solenoid",
     "dipole_field",
     "dipole_ab_unit_vectors",

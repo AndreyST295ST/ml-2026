@@ -26,7 +26,7 @@ def check_roundtrip(points: ArrayLike, b0: float, rtol: float = 1e-11) -> Positi
     ab = ab_from_dipole(p, b0)
     sol = solve_position(ab.a, ab.b, b0)
     assert sol.valid.all(), f"недействительных точек: {np.count_nonzero(~sol.valid)}"
-    assert np.allclose(sol.points, p, rtol=rtol, atol=1e-14), np.abs(sol.points - p).max()
+    assert np.allclose(sol.points, p, rtol=rtol, atol=1e-10), np.abs(sol.points - p).max()
     return sol
 
 

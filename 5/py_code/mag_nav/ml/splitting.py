@@ -3,9 +3,30 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import GroupShuffleSplit
 
 from .config import MLConfig
+
+
+def _group_shuffle_split(
+    groups: np.ndarray,
+    test_size: float,
+    random_seed: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Детерминированное разбиение индексов по непересекающимся группам."""
+    unique_groups = np.unique(groups)
+    n_groups = unique_groups.size
+    if n_groups < 2:
+        raise ValueError(f"Для разбиения нужно минимум 2 группы, получено {n_groups}")
+    n_test = max(1, int(np.ceil(test_size * n_groups)))
+    if n_test >= n_groups:
+        n_test = n_groups - 1
+    rng = np.random.default_rng(random_seed)
+    perm = rng.permutation(unique_groups)
+    test_groups = set(perm[:n_test].tolist())
+    test_mask = np.isin(groups, list(test_groups))
+    train_idx = np.flatnonzero(~test_mask)
+    test_idx = np.flatnonzero(test_mask)
+    return train_idx, test_idx
 
 
 def split_dataset(
@@ -26,18 +47,15 @@ def split_dataset(
             f"Для split_mode={split_mode!r} нужно минимум 3 группы {group_col}, "
             f"найдено {unique_groups.size}. Для by_beacon увеличьте n_beacons."
         )
-    all_indices = np.arange(len(aligned_rows))
-    first = GroupShuffleSplit(n_splits=1, test_size=0.15, random_state=random_seed)
-    train_val_idx, test_idx = next(first.split(all_indices, groups=groups))
+    train_val_idx, test_idx = _group_shuffle_split(
+        groups, test_size=0.15, random_seed=random_seed
+    )
     # Validation — 15% всей выборки: 0.15 / 0.85 оставшейся доли.
     val_fraction_remaining = 0.15 / 0.85
-    second = GroupShuffleSplit(
-        n_splits=1,
+    local_train, local_val = _group_shuffle_split(
+        groups[train_val_idx],
         test_size=val_fraction_remaining,
-        random_state=random_seed + 1,
-    )
-    local_train, local_val = next(
-        second.split(train_val_idx, groups=groups[train_val_idx])
+        random_seed=random_seed + 1,
     )
     train_idx = train_val_idx[local_train]
     val_idx = train_val_idx[local_val]

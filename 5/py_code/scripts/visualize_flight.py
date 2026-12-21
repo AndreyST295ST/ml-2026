@@ -29,14 +29,19 @@ def find_model_dir(model_arg):
         if not path.is_absolute():
             path = Path(__file__).resolve().parents[1] / path
         return path
-    runs = Path(__file__).resolve().parents[1] / "runs"
+    results = Path(__file__).resolve().parents[1] / "ml_proto" / "results"
     models = [
         p.parent
-        for p in runs.rglob("model_metadata.json")
+        for p in results.rglob("model_metadata.json")
         if (p.parent / "model.pt").exists() or (p.parent / "model.cbm").exists()
     ]
     if not models:
-        raise FileNotFoundError("Не нашёл сохранённую модель. Укажи --model.")
+        models = [
+            p.parent
+            for p in results.rglob("*.cbm")
+        ]
+    if not models:
+        raise FileNotFoundError("Не нашёл сохранённую модель в ml_proto/results. Укажи --model.")
     return max(models, key=lambda p: (p / "model_metadata.json").stat().st_mtime)
 
 
@@ -154,6 +159,8 @@ def main():
                 raise ValueError(
                     f"Модель обучена на {saved_type}, а SOURCE_FACTORY создал {type(source).__name__}."
                 )
+    else:
+        print(f"beacon_parameters.csv не найден в {run_dir} — проверка типа источника пропущена")
 
     trajectory = line(np.array(args.start), np.array(args.end), args.n_points) + np.asarray(source.origin).reshape(3)
     rotation = RotationMatrix.from_euler(*np.random.default_rng(args.seed).uniform(-np.pi, np.pi, 3))

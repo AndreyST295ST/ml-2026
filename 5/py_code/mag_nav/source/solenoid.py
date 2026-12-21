@@ -51,7 +51,7 @@ from ..convention import (
 from .base import MagneticSource, orthonormal_frame
 from .dipole import RotatingDipole, dipole_field
 
-__all__ = ["Solenoid", "loop_field_cylindrical", "gauss_legendre"]
+__all__ = ["CrossedSolenoids", "Solenoid", "loop_field_cylindrical", "gauss_legendre"]
 
 
 # --------------------------------------------------------------------------- #
@@ -238,7 +238,7 @@ class Solenoid(MagneticSource):
 
     def field_at_phase(self, points: ArrayLike, phase: float = 0.0) -> NDArray[np.float64]:
         rel = self.relative_points(points)
-        if self.quadrant_policy is QuadrantPolicy.STRICT:
+        if self.quadrant_policy is QuadrantPolicy.STRICT and not np.allclose(self.origin, 0.0):
             rel = enforce_quadrant(rel, QuadrantPolicy.STRICT)
 
         axis = self.coil_axis(phase)
@@ -354,3 +354,207 @@ class Solenoid(MagneticSource):
         равен ``RotatingDipole.b0`` для согласованных маяков.
         """
         return self.dipole_constant  # уже существует
+
+
+# --------------------------------------------------------------------------- #
+# Две неподвижные перпендикулярные катушки с квадратурными токами cos / sin
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True)
+class CrossedSolenoids(MagneticSource):
+    r"""Основная модель маяка: две неподвижные ортогональные катушки в плоскости XY.
+
+    Катушка X ориентирована вдоль ``e1`` (по умолчанию ``+X``), ток ``I * cos(wt + phi0)``.
+    Катушка Y ориентирована вдоль ``e2`` (по умолчанию ``+Y``), ток ``I * sin(wt + phi0)``.
+
+    Суммарное поле строго синусоидально во времени (``is_quadrature_exact = True``):
+
+    .. math::
+
+        \vec B(\vec r, \varphi)
+            = \vec B_X(\vec r)\cos(\varphi + \varphi_0)
+            + \vec B_Y(\vec r)\sin(\varphi + \varphi_0)
+
+    При ``phase_offset = 0`` векторные параметры первой гармоники в точности
+    равны ``a_vec = B_X(r)`` и ``b_vec = B_Y(r)``.
+    """
+
+    origin: NDArray[np.float64] = field(default_factory=lambda: np.zeros(3, dtype=np.float64))
+    n_turns: int = 100
+    current: float = 1.0
+    radius: float = 0.05
+    length: float = 0.10
+    rotation_axis: NDArray[np.float64] = field(default_factory=lambda: AXIS_Z.copy())
+    phase_offset: float = 0.0
+    n_quad: int = 96
+    quadrant_policy: QuadrantPolicy = QuadrantPolicy.STRICT
+
+    is_quadrature_exact: Final[bool] = True
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "origin", as_points(self.origin).reshape(3))
+        object.__setattr__(self, "rotation_axis", unit(np.asarray(self.rotation_axis, float)))
+        object.__setattr__(self, "quadrant_policy", QuadrantPolicy(self.quadrant_policy))
+        if self.radius <= 0 or self.length <= 0 or self.n_turns <= 0:
+            raise ValueError("radius, length и n_turns должны быть положительными")
+
+    # -- контракт ------------------------------------------------------------ #
+    @property
+    def magnetic_moment(self) -> float:
+        """Амплитуда магнитного момента каждой катушки ``m = N*I*pi*R_s^2``, А*м^2."""
+        return float(self.n_turns) * float(self.current) * np.pi * self.radius**2
+
+    @property
+    def dipole_constant(self) -> float:
+        """``B0 = mu0*m/(4*pi) = mu0*N*I*R_s^2/4``, Тл*м^3."""
+        return MU_0 * self.magnetic_moment / (4.0 * np.pi)
+
+    @property
+    def turns_density(self) -> float:
+        """``n = N/L``, витков/м."""
+        return float(self.n_turns) / float(self.length)
+
+    @property
+    def rotation_frame(self) -> NDArray[np.float64]:
+        """Столбцы: ``(e1, e2, rotation_axis)``; при ``rotation_axis = Z`` это ``(X, Y, Z)``."""
+        return orthonormal_frame(self.rotation_axis)
+
+    def _single_coil_field(self, rel_points: NDArray[np.float64], axis: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Поле одной катушки с осью ``axis`` в точках ``rel_points`` (относительно origin)."""
+        R = orthonormal_frame(axis)  # столбцы: e1_perp, e2_perp, axis
+        p_local = rel_points @ R
+        px, py, pz = p_local[..., 0], p_local[..., 1], p_local[..., 2]
+
+        rho = np.hypot(px, py)
+        cos_phi = np.divide(px, rho, out=np.ones_like(px), where=rho > 0.0)
+        sin_phi = np.divide(py, rho, out=np.zeros_like(py), where=rho > 0.0)
+
+        t_nodes, weights = gauss_legendre(int(self.n_quad))
+        half_L = 0.5 * self.length
+        node_shape = (int(self.n_quad),) + (1,) * pz.ndim
+        rho_all = np.broadcast_to(rho[np.newaxis, ...], (int(self.n_quad),) + rho.shape)
+        zeta_all = pz[np.newaxis, ...] - half_L * t_nodes.reshape(node_shape)
+        br_all, bz_all = loop_field_cylindrical(rho_all, zeta_all, self.radius, current=1.0)
+        weight_shape = weights.reshape(node_shape)
+        b_rho = np.sum(br_all * weight_shape, axis=0)
+        b_zeta = np.sum(bz_all * weight_shape, axis=0)
+
+        factor = 0.5 * float(self.n_turns) * float(self.current)
+        b_rho *= factor
+        b_zeta *= factor
+        b_local = np.stack([b_rho * cos_phi, b_rho * sin_phi, b_zeta], axis=-1)
+        return b_local @ R.T
+
+    def field_coil_x(self, points: ArrayLike) -> NDArray[np.float64]:
+        """Поле косинусной катушки (ось ``e1``) при единичном множителе ``cos = 1``."""
+        rel = self.relative_points(points)
+        if self.quadrant_policy is QuadrantPolicy.STRICT:
+            rel = enforce_quadrant(rel, QuadrantPolicy.STRICT)
+        return self._single_coil_field(rel, self.rotation_frame[:, 0])
+
+    def field_coil_y(self, points: ArrayLike) -> NDArray[np.float64]:
+        """Поле синусной катушки (ось ``e2``) при единичном множителе ``sin = 1``."""
+        rel = self.relative_points(points)
+        if self.quadrant_policy is QuadrantPolicy.STRICT:
+            rel = enforce_quadrant(rel, QuadrantPolicy.STRICT)
+        return self._single_coil_field(rel, self.rotation_frame[:, 1])
+
+    def ab_vectors(self, points: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """Точные векторные коэффициенты первой гармоники ``(a_vec, b_vec)`` [Тл]."""
+        bx = self.field_coil_x(points)
+        by = self.field_coil_y(points)
+        if self.phase_offset == 0.0:
+            return bx, by
+        c0 = float(np.cos(self.phase_offset))
+        s0 = float(np.sin(self.phase_offset))
+        return c0 * bx + s0 * by, -s0 * bx + c0 * by
+
+    def field_at_phase(self, points: ArrayLike, phase: float = 0.0) -> NDArray[np.float64]:
+        rel = self.relative_points(points)
+        if self.quadrant_policy is QuadrantPolicy.STRICT:
+            rel = enforce_quadrant(rel, QuadrantPolicy.STRICT)
+        ang = float(phase) + float(self.phase_offset)
+        c = float(np.cos(ang))
+        s = float(np.sin(ang))
+        e1, e2 = self.rotation_frame[:, 0], self.rotation_frame[:, 1]
+        out = np.zeros_like(rel, dtype=np.float64)
+        if c != 0.0:
+            out = out + c * self._single_coil_field(rel, e1)
+        if s != 0.0:
+            out = out + s * self._single_coil_field(rel, e2)
+        return out
+
+    # -- сравнение с диполем ------------------------------------------------- #
+    def as_dipole(self) -> RotatingDipole:
+        """Эквивалентный точечный диполь (тот же момент, та же ось вращения)."""
+        return RotatingDipole(
+            origin=self.origin.copy(),
+            moment_amplitude=self.magnetic_moment,
+            b0=self.dipole_constant,
+            rotation_axis=self.rotation_axis.copy(),
+            phase_offset=self.phase_offset,
+            quadrant_policy=self.quadrant_policy,
+        )
+
+    def field_dipole_approx(self, points: ArrayLike, phase: float = 0.0) -> NDArray[np.float64]:
+        """Дипольное приближение поля скрещённых соленоидов."""
+        rel = self.relative_points(points)
+        ang = float(phase) + float(self.phase_offset)
+        e1, e2 = self.rotation_frame[:, 0], self.rotation_frame[:, 1]
+        m_hat = np.cos(ang) * e1 + np.sin(ang) * e2
+        return dipole_field(rel, m_hat, self.dipole_constant)
+
+    def relative_deviation(self, points: ArrayLike, phase: float = 0.0) -> NDArray[np.float64]:
+        """Относительное расхождение моделей ``||B_crossed - B_dip|| / ||B_dip||``."""
+        b_sol = self.field_at_phase(points, phase)
+        b_dip = self.field_dipole_approx(points, phase)
+        return safe_norm(b_sol - b_dip) / safe_norm(b_dip)
+
+    def amplitude_deviation(self, points: ArrayLike, phase: float = 0.0) -> NDArray[np.float64]:
+        """Расхождение амплитуд ``|B_crossed| / |B_dip| - 1``."""
+        return (
+            safe_norm(self.field_at_phase(points, phase))
+            / safe_norm(self.field_dipole_approx(points, phase))
+            - 1.0
+        )
+
+    @classmethod
+    def from_moment(
+        cls,
+        moment: float,
+        radius: float,
+        length: float,
+        *,
+        n_turns: int = 100,
+        **kwargs,
+    ) -> "CrossedSolenoids":
+        if moment <= 0:
+            raise ValueError("moment должен быть положительным")
+        current = float(moment) / (int(n_turns) * np.pi * radius**2)
+        return cls(
+            radius=radius,
+            length=length,
+            n_turns=int(n_turns),
+            current=current,
+            **kwargs,
+        )
+
+    @classmethod
+    def from_b0(
+        cls,
+        b0: float,
+        radius: float,
+        length: float,
+        *,
+        n_turns: int = 100,
+        **kwargs,
+    ) -> "CrossedSolenoids":
+        moment = 4.0 * np.pi * float(b0) / MU_0
+        return cls.from_moment(moment, radius, length, n_turns=n_turns, **kwargs)
+
+    @property
+    def moment(self) -> float:
+        return self.magnetic_moment
+
+    @property
+    def b0(self) -> float:
+        return self.dipole_constant

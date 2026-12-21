@@ -1,0 +1,42 @@
+{
+  "figure_id": "s03_legacy_distance_bins",
+  "source": "ml_proto/<run>/distance_bins.csv",
+  "is_placeholder": true,
+  "x": [
+    1.0,
+    2.0,
+    3.0
+  ],
+  "xlabel": "Дальность r, м",
+  "xscale": "linear",
+  "ylabel": "Ошибка, мм",
+  "yscale": "linear",
+  "series": [
+    {
+      "key": "dipole",
+      "label": "До (диполь)",
+      "y": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "y_hi": null
+    },
+    {
+      "key": "ml_online",
+      "label": "После (CatBoost)",
+      "y": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "y_hi": null
+    }
+  ],
+  "decimation": {
+    "method": "placeholder",
+    "seed": 20260401,
+    "n_before": 0,
+    "n_after": 3
+  }
+}

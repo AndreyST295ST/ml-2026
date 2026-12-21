@@ -1,0 +1,177 @@
+{
+  "schema_version": "1.0",
+  "data_format_for_typst": "json",
+  "max_points_per_figure": 2000,
+  "seed": 20260401,
+  "figures": [
+    {
+      "figure_id": "s04_canonical_uv",
+      "source": "analytical_example_from_spec_and_gate0",
+      "status": "ok"
+    },
+    {
+      "figure_id": "s02_dipole_near_zone",
+      "source": "reports/viz/sprint1/data/05_beacon_err_vs_rho.json",
+      "status": "ok",
+      "decimation": {
+        "method": "none",
+        "seed": 20260401,
+        "n_before": 12,
+        "n_after": 12
+      }
+    },
+    {
+      "figure_id": "s07_fleet_err_vs_rho",
+      "source": "reports/viz/sprint1/data/09_fleet_err_vs_rho_noisy.json",
+      "status": "ok",
+      "decimation": {
+        "method": "none",
+        "seed": 20260401,
+        "n_before": 5,
+        "n_after": 5
+      }
+    },
+    {
+      "figure_id": "s07_fleet_err_vs_aspect",
+      "source": "reports/viz/sprint1/data/12_fleet_err_vs_aspect.json",
+      "status": "ok",
+      "decimation": {
+        "method": "none",
+        "seed": 20260401,
+        "n_before": 23,
+        "n_after": 23
+      }
+    },
+    {
+      "figure_id": "s06_uncertainty_by_mode",
+      "source": "reports/viz/sprint1/data/14_obs_uncertainty_by_mode.json",
+      "status": "ok",
+      "decimation": {
+        "method": "none",
+        "seed": 20260401,
+        "n_before": 5,
+        "n_after": 5
+      }
+    },
+    {
+      "figure_id": "a06_train_loss_curves",
+      "source": "reports/viz/sprint1/data/16_train_loss_curves.json",
+      "status": "ok",
+      "decimation": {
+        "method": "none",
+        "seed": 20260401,
+        "n_before": 100,
+        "n_after": 100
+      }
+    },
+    {
+      "figure_id": "a07_fleet_p1_parity",
+      "source": "reports/viz/sprint1/data/10_fleet_p1_parity.json",
+      "status": "ok",
+      "decimation": {
+        "method": "none",
+        "seed": 20260401,
+        "n_before": 27,
+        "n_after": 27
+      }
+    },
+    {
+      "figure_id": "a07_fleet_dp2_parity",
+      "source": "reports/viz/sprint1/data/11_fleet_dp2_parity.json",
+      "status": "ok",
+      "decimation": {
+        "method": "none",
+        "seed": 20260401,
+        "n_before": 27,
+        "n_after": 27
+      }
+    },
+    {
+      "figure_id": "a08_err_vs_z_angle",
+      "source": "reports/viz/sprint1/data/08_beacon_err_vs_z_angle.json",
+      "status": "ok",
+      "decimation": {
+        "method": "none",
+        "seed": 20260401,
+        "n_before": 18,
+        "n_after": 18
+      }
+    },
+    {
+      "figure_id": "a10_far_field_decay",
+      "source": "reports/viz/sprint1/data/15_far_field_decay.json",
+      "status": "ok",
+      "decimation": {
+        "method": "none",
+        "seed": 20260401,
+        "n_before": 27,
+        "n_after": 27
+      }
+    },
+    {
+      "figure_id": "a04_sz_offset",
+      "source": "reports/viz/sprint2/data/s2_01_sz_offset.json",
+      "status": "missing_source",
+      "decimation": {
+        "method": "placeholder",
+        "seed": 20260401,
+        "n_before": 0,
+        "n_after": 3
+      }
+    },
+    {
+      "figure_id": "a04_non_orthogonality",
+      "source": "reports/viz/sprint2/data/s2_02_non_orthogonality.json",
+      "status": "missing_source",
+      "decimation": {
+        "method": "placeholder",
+        "seed": 20260401,
+        "n_before": 0,
+        "n_after": 3
+      }
+    },
+    {
+      "figure_id": "a04_coil_asymmetry_4p",
+      "source": "reports/viz/sprint2/data/s2_03_coil_asymmetry_4p.json",
+      "status": "missing_source",
+      "decimation": {
+        "method": "placeholder",
+        "seed": 20260401,
+        "n_before": 0,
+        "n_after": 3
+      }
+    },
+    {
+      "figure_id": "a05_b0_mismatch",
+      "source": "reports/viz/sprint2/data/s2_04_b0_mismatch.json",
+      "status": "missing_source",
+      "decimation": {
+        "method": "placeholder",
+        "seed": 20260401,
+        "n_before": 0,
+        "n_after": 3
+      }
+    },
+    {
+      "figure_id": "a05_noise_sweep",
+      "source": "reports/viz/sprint2/data/s2_05_noise_sweep.json",
+      "status": "missing_source",
+      "decimation": {
+        "method": "placeholder",
+        "seed": 20260401,
+        "n_before": 0,
+        "n_after": 3
+      }
+    },
+    {
+      "figure_id": "s03_legacy_distance_bins",
+      "source": "ml_proto/<run>/distance_bins.csv",
+      "status": "missing_source"
+    },
+    {
+      "figure_id": "s03_legacy_error_dist",
+      "source": "ml_proto/<run>/distance_bins.csv",
+      "status": "missing_source"
+    }
+  ]
+}

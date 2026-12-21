@@ -1,0 +1,16 @@
+digraph Modules {
+  rankdir=LR;
+  graph [fontname="Arial", fontsize=11, bgcolor="transparent", pad="0.15", nodesep="0.3", ranksep="0.4"];
+  node  [fontname="Arial", fontsize=10.5, shape=box, style="rounded,filled", fillcolor="#F8FAFC", color="#CBD5E1", penwidth=1.2];
+  edge  [fontname="Arial", fontsize=9.5, color="#475569", penwidth=1.1];
+
+  sim_phys [label="sim/physics\nПрямая модель катушек\nи предельные переходы", fillcolor="#ECFDF5", color="#059669"];
+  sim_gen  [label="sim/generator\nСетка Соболя, траектории,\nшум и асимметрия"];
+  ml_feat  [label="ml/calibrator_features\n21 безразмерный признак\nбез утечек геометрии", fillcolor="#EFF6FF", color="#2563EB"];
+  ml_net   [label="ml/calibrator\nDeepSets + Attention\nоценка (p₁, δp₂) и σ²", fillcolor="#DBEAFE", color="#2563EB"];
+  ml_safe  [label="ml/calibrator (gate + state)\nСмешивание w и\n3 уровня защиты", fillcolor="#FEF3C7", color="#92400E"];
+  ml_solv  [label="navigation/parametric_decoder\nНелинейный решатель МНК\nкоординаты r*", fillcolor="#ECFDF5", color="#059669"];
+
+  sim_phys -> sim_gen -> ml_feat -> ml_net -> ml_safe -> ml_solv;
+  sim_phys -> ml_solv [style=dashed, label=" прямая модель"];
+}
