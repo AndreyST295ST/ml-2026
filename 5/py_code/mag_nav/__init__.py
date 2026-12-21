@@ -94,6 +94,7 @@ from .sim import (
 from .source import (
     MagneticSource,
     RotatingDipole,
+    CrossedSolenoids,
     Solenoid,
     dipole_field,
     dipole_from_current_loop,
@@ -119,6 +120,7 @@ __all__ = [
     # source
     "MagneticSource",
     "RotatingDipole",
+    "CrossedSolenoids",
     "Solenoid",
     "dipole_field",
     "dipole_from_current_loop",

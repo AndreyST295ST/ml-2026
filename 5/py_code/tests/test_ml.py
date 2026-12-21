@@ -111,7 +111,7 @@ def test_metrics_report_baseline_and_corrected():
     corrected = true + np.array([[0.01, 0, 0], [0, 0.02, 0], [0, 0, 0.03]])
     result = evaluate_predictions(true, dipole, corrected).set_index("estimator")
     assert result.loc["Baseline (Dipole)", "mean_m"] == pytest.approx(0.2)
-    assert result.loc["Corrected (Dipole + ML)", "mean_m"] == pytest.approx(0.02)
+    assert result.loc["Corrected (Dipole+ML)", "mean_m"] == pytest.approx(0.02)
     bins = distance_bin_metrics(true, dipole, corrected, n_bins=3)
     assert len(bins) >= 1
     assert "corrected_p95_m" in bins
@@ -133,3 +133,90 @@ def test_mlp_fit_save_load_roundtrip(tmp_path):
     pred_after = loaded.predict_delta(X[75:])
     assert np.allclose(pred_before, pred_after, atol=1e-7)
     assert (tmp_path / "training_history.csv").exists()
+
+
+def test_no_beacon_geometry_or_true_leakage_in_features_and_inference():
+    """Перемешивание true_* / source_* / src_s не должно менять X и выход predict_delta."""
+    frame = _synthetic_frame(12)
+    frame["src_s"] = np.linspace(0.05, 0.25, len(frame))
+    frame["trajectory_id"] = "traj-00"
+    frame["sample_idx"] = np.arange(len(frame))
+
+    config = MLConfig(window_size=2, include_beacon_params=False, octant_outlier_tau=10.0)
+    filtered, _ = filter_dataset(frame, config)
+    extractor = FeatureExtractor(config)
+    X_orig, _, _, aligned_orig, feature_names = extractor.transform(frame, filtered)
+
+    forbidden_prefixes = ("source_", "true_", "delta_")
+    for name in feature_names:
+        assert "src_s" not in name, f"Утечка src_s в признаках: {name}"
+        base_name = name.split("_", 1)[1] if name.startswith("t") and "_" in name else name
+        assert not base_name.startswith(forbidden_prefixes), f"Утечка в признаках: {name}"
+        assert base_name not in ("r_true", "rho", "log_rho", "shape_r", "shape_l"), f"Утечка: {name}"
+
+    # Перемешиваем все true_* / source_* / src_s столбцы
+    rng = np.random.default_rng(12345)
+    shuffled = frame.copy()
+    perm = rng.permutation(len(shuffled))
+    for col in list(shuffled.columns):
+        if col.startswith(("true_", "source_")) or col in ("src_s", "r_true"):
+            shuffled[col] = shuffled[col].to_numpy()[perm]
+
+    X_shuf, _, _, aligned_shuf, feature_names_shuf = extractor.transform(shuffled, filtered)
+    assert feature_names_shuf == feature_names
+    assert np.array_equal(X_orig, X_shuf)
+
+    # Проверяем выход инференса (predict_delta) на детерминированной линейной модели
+    class _LinearStub:
+        def __init__(self, weights: np.ndarray) -> None:
+            self._w = weights
+
+        def predict(self, arr: np.ndarray) -> np.ndarray:
+            return arr @ self._w
+
+    corrector = NearFieldCorrector(
+        TrainingConfig(model_type="catboost"),
+        config,
+        feature_names=feature_names,
+    )
+    corrector.input_size_ = X_orig.shape[1]
+    corrector.model = _LinearStub(rng.normal(size=(X_orig.shape[1], 3)))
+
+    delta_orig = corrector.predict_delta(X_orig, r_dip=aligned_orig["r_dip"].to_numpy(dtype=float))
+    delta_shuf = corrector.predict_delta(X_shuf, r_dip=aligned_shuf["r_dip"].to_numpy(dtype=float))
+    assert np.array_equal(delta_orig, delta_shuf)
+
+    # include_beacon_params=True должен быть запрещён
+    with pytest.raises(ValueError):
+        FeatureExtractor(MLConfig(include_beacon_params=True)).transform(frame, filtered)
+
+
+def test_per_beacon_radius_sampling_uses_beacon_bounding_radius():
+    """generate_dataset без явных r_min/r_max сэмплирует r в [rho_min, rho_max] * s_b."""
+    from mag_nav.ml.dataset import generate_dataset
+
+    cfg = MLConfig(
+        split_mode="by_beacon",
+        random_seed=7,
+        n_workers=1,
+        shell_k_min=1.5,
+        shell_k_max=3.0,
+    )
+    df = generate_dataset(
+        config=cfg,
+        n_trajectories=3,
+        n_points_per_trajectory=4,
+        n_beacons=3,
+        relative_noise_sigma=0.0,
+        n_harmonic=16,
+    )
+    assert df["beacon_id"].nunique() == 3
+    assert df["src_s"].nunique() == 3
+    # Концы каждой траектории лежат в [shell_k_min * s_b, shell_k_max * s_b]
+    for _, grp in df.groupby("trajectory_id"):
+        grp = grp.sort_values("sample_idx")
+        s_b = float(grp["src_s"].iloc[0])
+        r_start = float(grp["r_true"].iloc[0])
+        r_end = float(grp["r_true"].iloc[-1])
+        assert 1.5 * s_b - 1e-9 <= r_start <= 3.0 * s_b + 1e-9
+        assert 1.5 * s_b - 1e-9 <= r_end <= 3.0 * s_b + 1e-9

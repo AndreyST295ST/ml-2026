@@ -1,0 +1,16 @@
+digraph Architecture {
+  rankdir=LR;
+  graph [fontname="Arial", fontsize=11, bgcolor="transparent", pad="0.15", nodesep="0.3", ranksep="0.35"];
+  node  [fontname="Arial", fontsize=10.5, shape=box, style="rounded,filled", fillcolor="#F8FAFC", color="#CBD5E1", penwidth=1.3];
+  edge  [fontname="Arial", fontsize=9.5, color="#475569", penwidth=1.2];
+
+  sensor [label="Поле (a_t, b_t)\n6 компонент", fillcolor="#EFF6FF", color="#2563EB"];
+  feats  [label="21 безразмерный\nпризнак (без r₀)"];
+  net    [label="DeepSets + Attention\nMLP → Pool → Head\n(μ, σ²)", fillcolor="#DBEAFE", color="#2563EB", penwidth=1.6];
+  gate   [label="Смешивание с диполем\nвес доверия w ∈ [0,1]", fillcolor="#FEF3C7", color="#92400E"];
+  solver [label="Физический решатель\n(нелинейный МНК)", fillcolor="#ECFDF5", color="#059669", penwidth=1.6];
+  output [label="Координата r*\nи невязка поля", fillcolor="#F8FAFC", color="#111827", penwidth=1.5];
+
+  sensor -> feats -> net -> gate -> solver -> output;
+  sensor -> solver [style=dashed, label=" y_t"];
+}

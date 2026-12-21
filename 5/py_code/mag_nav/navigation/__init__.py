@@ -43,3 +43,11 @@ __all__ = [
     "solve_orientation",
     "IDENTITY",
 ]
+from .parametric_decoder import (
+    ParametricSolution,
+    canonical_to_rl,
+    crossed_solenoids_ab,
+    field_radius_eff,
+    rl_to_canonical,
+    solve_position_parametric,
+)

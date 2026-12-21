@@ -32,7 +32,7 @@ def check_invariant_denominator_equals_2kappa(rtol: float = 1e-12) -> None:
         p = (r * uvw).reshape(1, 3)
         kappa, asq, bsq, ab = dipole_invariants(p, b0)
         inv = ab_invariants(*ab_from_dipole(p, b0).as_tuple())
-        assert np.isclose(float(inv.denominator), 2.0 * float(kappa), rtol=rtol)
+        assert np.isclose(inv.denominator.item(), 2.0 * kappa.item(), rtol=rtol)
 
 
 def check_ab_from_source_matches_analytic(rtol: float = 1e-12) -> None:

@@ -1,0 +1,20 @@
+digraph Safety {
+  rankdir=TB;
+  graph [fontname="Arial", fontsize=10.5, bgcolor="transparent", pad="0.1", nodesep="0.25", ranksep="0.28"];
+  node  [fontname="Arial", fontsize=10, fillcolor="#F8FAFC", color="#CBD5E1", penwidth=1.3];
+  edge  [fontname="Arial", fontsize=9, color="#475569", penwidth=1.2];
+
+  start  [shape=ellipse, label="Выход сети: μ и σ²", fillcolor="#EFF6FF", color="#2563EB"];
+  a1     [shape=box, label="Уровень 1: вес доверия w\nпри высокой σ² → w = 0 (диполь)", fillcolor="#FEF3C7", color="#92400E"];
+  a2     [shape=box, label="Уровень 2: физический конус\nu ≥ 0, v ≥ 0 и локальный предел s̄ ≤ 0.95", fillcolor="#DBEAFE", color="#2563EB"];
+  c3     [shape=diamond, label="Невязка поля\nлучше диполя?", fillcolor="#FEF3C7", color="#92400E"];
+  ok_ml  [shape=box, label="Принять расчёт\nпо катушкам (R*, L*)", fillcolor="#ECFDF5", color="#059669", penwidth=1.5];
+  fb_dip [shape=box, label="Откат к диполю\n(R = 0, L = 0)", fillcolor="#FFF7ED", color="#EA580C", penwidth=1.5];
+  done   [shape=ellipse, label="Итоговая координата r*", fillcolor="#F8FAFC", color="#111827"];
+
+  start -> a1 -> a2 -> c3;
+  c3 -> ok_ml  [label=" да"];
+  c3 -> fb_dip [label=" нет"];
+  ok_ml -> done;
+  fb_dip -> done;
+}

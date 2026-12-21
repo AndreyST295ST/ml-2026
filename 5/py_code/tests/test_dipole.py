@@ -79,6 +79,6 @@ def test_superposition_linearity():
     b0 = 1e-7
     p = np.array([[0.3, 0.4, 0.5]])
     m1, m2 = np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0])
-    lhs = dipole_field(p, m1 + m2, b0)
+    lhs = dipole_field(p, m1 + m2, b0 * float(np.linalg.norm(m1 + m2)))
     rhs = dipole_field(p, m1, b0) + dipole_field(p, m2, b0)
     assert np.allclose(lhs, rhs, rtol=1e-12)

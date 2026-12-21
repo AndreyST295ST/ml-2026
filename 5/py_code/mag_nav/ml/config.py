@@ -25,8 +25,8 @@ class MLConfig:
     window_size: int = 1
     use_raw_ab: bool = False
     use_invariants: bool = True
-    include_beacon_params: bool = True
-    target_mode: Literal["meters", "relative"] = "meters"
+    include_beacon_params: bool = False
+    target_mode: Literal["meters", "relative", "envelope"] = "meters"
     padding: Literal["repeat_first", "drop"] = "repeat_first"
     split_mode: Literal["by_trajectory", "by_beacon"] = "by_trajectory"
     random_seed: int = 42
@@ -35,11 +35,19 @@ class MLConfig:
     eps: float = 1e-6
     sample_weight_alpha: float = 0.0
     n_workers: int = 0
+    shell_k_min: float = 1.1
+    shell_k_max: float = 3.0
+    envelope_gate: bool = True
 
     def __post_init__(self) -> None:
+        if not (0.0 < self.shell_k_min < self.shell_k_max):
+            raise ValueError(
+                f"shell_k_min={self.shell_k_min} и shell_k_max={self.shell_k_max}: "
+                f"должно выполняться 0 < shell_k_min < shell_k_max"
+            )
         if self.window_size < 1:
             raise ValueError("window_size должен быть >= 1")
-        if self.target_mode not in ("meters", "relative"):
+        if self.target_mode not in ("meters", "relative", "envelope"):
             raise ValueError(f"Неизвестный target_mode: {self.target_mode}")
         if self.padding not in ("repeat_first", "drop"):
             raise ValueError(f"Неизвестный padding: {self.padding}")
@@ -85,6 +93,9 @@ class TrainingConfig:
     catboost_devices: str | None = None
     verbose: bool = True
 
+    val_group: Literal["trajectory", "beacon"] = "beacon"
+    val_metric: Literal["mean", "p90", "max"] = "p90"
+
     def __post_init__(self) -> None:
         if self.model_type not in ("catboost", "mlp"):
             raise ValueError(f"Неизвестная модель: {self.model_type}")
@@ -100,6 +111,10 @@ class TrainingConfig:
             raise ValueError("torch_device должен быть 'cpu' или 'cuda'")
         if self.catboost_task_type not in ("CPU", "GPU"):
             raise ValueError("catboost_task_type должен быть CPU или GPU")
+        if self.val_group not in ("trajectory", "beacon"):
+            raise ValueError("val_group ∈ {'trajectory','beacon'}")
+        if self.val_metric not in ("mean", "p90", "max"):
+            raise ValueError("val_metric ∈ {'mean','p90','max'}")
 
     def to_dict(self) -> dict:
         data = asdict(self)

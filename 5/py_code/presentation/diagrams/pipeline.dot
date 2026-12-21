@@ -1,0 +1,14 @@
+digraph Pipeline {
+  rankdir=TB;
+  graph [fontname="Arial", fontsize=10, bgcolor="transparent", pad="0.08", nodesep="0.2", ranksep="0.24"];
+  node  [fontname="Arial", fontsize=9.5, shape=box, style="rounded,filled", fillcolor="#F8FAFC", color="#CBD5E1", penwidth=1.2, margin="0.1,0.06"];
+  edge  [fontname="Arial", fontsize=9, color="#475569", penwidth=1.1];
+
+  gen   [label="Генератор маяков (Соболь)\n+ 5 режимов траекторий", fillcolor="#EFF6FF", color="#2563EB"];
+  split [label="Строгие разбиения:\nновые маяки / экстраполяция"];
+  train [label="Обучение DeepSets + Attention\nGaussian NLL, 2 стадии", fillcolor="#DBEAFE", color="#2563EB"];
+  eval  [label="Проверка инвариантности\nмасштаб, B₀ ±1%, дальняя зона", fillcolor="#ECFDF5", color="#059669"];
+  rep   [label="Оценка точности\nофлайн и онлайн", fillcolor="#F8FAFC", color="#111827"];
+
+  gen -> split -> train -> eval -> rep;
+}

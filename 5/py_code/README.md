@@ -1,58 +1,26 @@
 # Симулятор навигации по магнитному маяку
 
-Проект исследования и навигации по магнитному полю вращающегося диполя (магнитного маяка).
-
----
-
-## Пример
-
-Для запуска простейшего примера понадобиться uv. Запуск пример:
+Основная визуализация:
 ```sh
-uv run scripts/simple_nav.py
+# 1. Собрать все 16 JSON-файлов (и вывести в консоль сводку по №6/7, №13, №15)
+uv run python scripts/collect_viz_sprint1.py
+
+# 2. Отрендерить все 16 PNG строго из JSON
+uv run python scripts/render_viz_sprint1.py
+
+# 3. Проверить размеры сгенерированных файлов и прогнать весь pytest
+ls -lh reports/viz/sprint1/data/ reports/viz/sprint1/plots/
+uv run pytest -W error::RuntimeWarning
 ```
 
----
-
-### Установка дополнительных зависимостей
-
+Визуализация ограничений модели:
 ```sh
-pip install -e '.[ml]'
-```
+# 1. Собрать все 5 JSON стресс-тестов и вывести таблицу порогов «поломки»
+uv run python scripts/collect_viz_sprint2.py
 
-### Запуск обучения
+# 2. Отрендерить все 5 PNG строго из JSON
+uv run python scripts/render_viz_sprint2.py
 
-Базовая MLP-модель, групповой сплит по траекториям и фиксированный маяк:
-
-```sh
-python scripts/train_ml_corrector.py --model mlp
-```
-
-CatBoost с `MultiRMSE`:
-
-```sh
-python scripts/train_ml_corrector.py --model catboost --split-mode by_trajectory
-```
-
-Проверка обобщения на полностью новые конфигурации маяков (`beacon_id` не пересекаются между Train/Val/Test):
-
-```sh
-python scripts/train_ml_corrector.py --model mlp --split-mode by_beacon --beacons 10
-```
-
-Для быстрой проверки кода на маленьком наборе:
-
-```sh
-python scripts/train_ml_corrector.py --trajectories 6 --points 16 --epochs 3 --patience 2 --quiet --run-name smoke
-```
-
-Зерно генератора с лучайных числе по умолчанию фиксирован на `42`.
-
-
-### Артефакты каждого запуска
-
-Результаты создаются в `runs/<run_id>/`.
-Визуализацию можно повторно построить по сохранённым CSV без повторного обучения:
-
-```sh
-python scripts/visualize_ml_training.py runs/<run_id>
+# 3. Прогнать полный pytest с -W error::RuntimeWarning
+uv run pytest -W error::RuntimeWarning
 ```

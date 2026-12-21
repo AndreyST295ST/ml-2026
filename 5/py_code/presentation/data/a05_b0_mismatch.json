@@ -1,0 +1,42 @@
+{
+  "figure_id": "a05_b0_mismatch",
+  "source": "reports/viz/sprint2/data/s2_04_b0_mismatch.json",
+  "is_placeholder": true,
+  "x": [
+    1.0,
+    2.0,
+    3.0
+  ],
+  "xlabel": "x",
+  "xscale": "linear",
+  "ylabel": "y",
+  "yscale": "linear",
+  "series": [
+    {
+      "key": "dipole",
+      "label": "Диполь",
+      "y": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "y_hi": null
+    },
+    {
+      "key": "ml_online",
+      "label": "ML онлайн",
+      "y": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "y_hi": null
+    }
+  ],
+  "decimation": {
+    "method": "placeholder",
+    "seed": 20260401,
+    "n_before": 0,
+    "n_after": 3
+  }
+}

@@ -1,12 +1,13 @@
 """Получение обучающих записей из существующего API симулятора."""
+
 from __future__ import annotations
 
-from concurrent.futures import ProcessPoolExecutor
+import logging
 import multiprocessing as mp
+import pickle
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, fields, is_dataclass
 from enum import Enum
-import logging
-import pickle
 from typing import Any
 
 import numpy as np
@@ -21,15 +22,34 @@ from ..sim.scenario import Scenario
 from ..sim.trajectory import line, random_first_octant
 from ..source.base import MagneticSource
 from .config import MLConfig, available_cpu_count
-from .source_factory import make_source
+from .geometry import bounding_radius
+from .source_factory import make_source, sobol_beacon_params
 
 logger = logging.getLogger(__name__)
 
-GEOMETRY_FEATURES = ["dip_x", "dip_y", "dip_z", "dip_r", "dip_inv_r", "dip_inv_r2"]
-INVARIANT_FEATURES = ["S_aa", "S_bb", "S_ab", "log_S_aa", "log_S_bb"]
+GEOMETRY_FEATURES = [
+    "dip_x",
+    "dip_y",
+    "dip_z",
+    "dip_r",
+    "dip_inv_r",
+    "dip_inv_r2",
+]
+INVARIANT_FEATURES = [
+    "S_aa",
+    "S_bb",
+    "S_ab",
+    "log_S_aa",
+    "log_S_bb",
+]
 RAW_AB_FEATURES = ["a_x", "b_x", "a_y", "b_y", "a_z", "b_z"]
 TRUE_COLUMNS = ["true_x", "true_y", "true_z"]
-DIP_COLUMNS = ["dip_x", "dip_y", "dip_z"]
+DIP_COLUMNS = [
+    "dip_x",
+    "dip_y",
+    "dip_z",
+]  # Это дублируется выше; почти наверняка баг -- избыточно, нужно исправить.
+# А может быть не баг -- просто упрощение обращения к индексации.
 
 
 def source_descriptor(source: MagneticSource) -> tuple[list[str], NDArray[np.float64]]:
@@ -71,8 +91,18 @@ def _frame_alignment(rng: np.random.Generator) -> RotationMatrix:
 def _generate_trajectory_records(task: tuple) -> list[dict[str, Any]]:
     """Worker-функция уровня модуля, совместимая с multiprocessing spawn."""
     (
-        source, desc_names, desc_values, beacon_idx, trajectory_idx, seed,
-        n_points, r_min, r_max, noise_sigma, n_harmonic, eps,
+        source,
+        desc_names,
+        desc_values,
+        beacon_idx,
+        trajectory_idx,
+        seed,
+        n_points,
+        r_min,
+        r_max,
+        noise_sigma,
+        n_harmonic,
+        eps,
     ) = task
     rng = np.random.default_rng(seed)
     endpoints = random_first_octant(2, r_min, r_max, rng=rng, origin=np.zeros(3))
@@ -99,6 +129,7 @@ def _generate_trajectory_records(task: tuple) -> list[dict[str, Any]]:
     p_dip = np.asarray(sim.estimated_positions, dtype=np.float64)
     r_true = safe_norm(p_true, axis=-1)
     r_dip = safe_norm(p_dip, axis=-1)
+    src_s_val = float(bounding_radius(source))
     trajectory_id = f"traj-b{beacon_idx:04d}-{trajectory_idx:05d}"
     beacon_id = f"beacon-{beacon_idx:04d}"
     rows: list[dict[str, Any]] = []
@@ -115,21 +146,32 @@ def _generate_trajectory_records(task: tuple) -> list[dict[str, Any]]:
             "solver_reason": int(sim.solution.reasons[sample_idx]),
             "solver_r": float(sim.solution.r[sample_idx]),
             "solver_uvw_norm": float(sim.solution.uvw_norm[sample_idx]),
-            "true_x": p_t[0], "true_y": p_t[1], "true_z": p_t[2],
-            "dip_x": p_d[0], "dip_y": p_d[1], "dip_z": p_d[2],
+            "true_x": p_t[0],
+            "true_y": p_t[1],
+            "true_z": p_t[2],
+            "dip_x": p_d[0],
+            "dip_y": p_d[1],
+            "dip_z": p_d[2],
             "dip_r": r_dip[sample_idx],
             "dip_inv_r": 1.0 / (r_dip[sample_idx] + eps),
             "dip_inv_r2": 1.0 / (r_dip[sample_idx] ** 2 + eps),
-            "r_true": r_true[sample_idx], "r_dip": r_dip[sample_idx],
-            "delta_x": delta[0], "delta_y": delta[1], "delta_z": delta[2],
+            "src_s": src_s_val,
+            "r_true": r_true[sample_idx],
+            "r_dip": r_dip[sample_idx],
+            "delta_x": delta[0],
+            "delta_y": delta[1],
+            "delta_z": delta[2],
             "S_aa": invariants.asq[sample_idx],
             "S_bb": invariants.bsq[sample_idx],
             "S_ab": invariants.ab[sample_idx],
             "log_S_aa": np.log(max(float(invariants.asq[sample_idx]), eps)),
             "log_S_bb": np.log(max(float(invariants.bsq[sample_idx]), eps)),
-            "a_x": a[sample_idx, 0], "b_x": b[sample_idx, 0],
-            "a_y": a[sample_idx, 1], "b_y": b[sample_idx, 1],
-            "a_z": a[sample_idx, 2], "b_z": b[sample_idx, 2],
+            "a_x": a[sample_idx, 0],
+            "b_x": b[sample_idx, 0],
+            "a_y": a[sample_idx, 1],
+            "b_y": b[sample_idx, 1],
+            "a_z": a[sample_idx, 2],
+            "b_z": b[sample_idx, 2],
         }
         for name, value in zip(desc_names, desc_values, strict=True):
             row[name] = float(value)
@@ -143,8 +185,10 @@ def generate_dataset(
     n_trajectories: int = 30,
     n_points_per_trajectory: int = 64,
     n_beacons: int = 8,
-    r_min: float = 0.12,
-    r_max: float = 0.9,
+    r_min: float | None = None,
+    r_max: float | None = None,
+    rho_min: float | None = None,
+    rho_max: float | None = None,
     relative_noise_sigma: float = 0.003,
     n_harmonic: int = 32,
 ) -> pd.DataFrame:
@@ -161,8 +205,15 @@ def generate_dataset(
         raise ValueError("n_points_per_trajectory должен быть >= 2")
     if cfg.split_mode == "by_beacon" and n_beacons < 3:
         raise ValueError("split_mode='by_beacon' требует как минимум 3 маяка")
-    if r_min <= 0 or r_max <= r_min:
-        raise ValueError("Требуется 0 < r_min < r_max")
+    use_explicit_r = (r_min is not None) or (r_max is not None)
+    if use_explicit_r:
+        if r_min is None or r_max is None or r_min <= 0 or r_max <= r_min:
+            raise ValueError("Требуется 0 < r_min < r_max")
+    else:
+        rho_lo = float(cfg.shell_k_min if rho_min is None else rho_min)
+        rho_hi = float(cfg.shell_k_max if rho_max is None else rho_max)
+        if not (0.0 < rho_lo < rho_hi):
+            raise ValueError("Требуется 0 < rho_min < rho_max")
     if relative_noise_sigma < 0:
         raise ValueError("relative_noise_sigma не может быть отрицательным")
 
@@ -171,9 +222,14 @@ def generate_dataset(
     child_seeds = np.random.SeedSequence(cfg.random_seed).spawn(beacon_count * n_trajectories)
     child_index = 0
     descriptor_schema: list[str] | None = None
+    sobol_rows = sobol_beacon_params(beacon_count, cfg.random_seed)
 
     for beacon_idx in range(beacon_count):
-        source = make_source(beacon_idx, cfg.random_seed)
+        source = make_source(
+            beacon_idx,
+            cfg.random_seed,
+            sobol_row=sobol_rows[beacon_idx],
+        )
         descriptor_names, descriptor_values = source_descriptor(source)
         if descriptor_schema is None:
             descriptor_schema = descriptor_names
@@ -182,13 +238,32 @@ def generate_dataset(
                 "SOURCE_FACTORY создал несовместимые схемы параметров маяка. "
                 "Все источники одного запуска должны иметь одинаковые числовые поля."
             )
+        if use_explicit_r:
+            beacon_r_min = float(r_min)
+            beacon_r_max = float(r_max)
+        else:
+            s_b = float(bounding_radius(source))
+            beacon_r_min = rho_lo * s_b
+            beacon_r_max = rho_hi * s_b
         for trajectory_idx in range(n_trajectories):
             seed = int(child_seeds[child_index].generate_state(1, dtype=np.uint32)[0])
             child_index += 1
-            tasks.append((
-                source, descriptor_names, descriptor_values, beacon_idx, trajectory_idx, seed,
-                n_points_per_trajectory, r_min, r_max, relative_noise_sigma, n_harmonic, cfg.eps,
-            ))
+            tasks.append(
+                (
+                    source,
+                    descriptor_names,
+                    descriptor_values,
+                    beacon_idx,
+                    trajectory_idx,
+                    seed,
+                    n_points_per_trajectory,
+                    beacon_r_min,
+                    beacon_r_max,
+                    relative_noise_sigma,
+                    n_harmonic,
+                    cfg.eps,
+                )
+            )
 
     requested_workers = cfg.n_workers
     if requested_workers == 0:
@@ -200,18 +275,22 @@ def generate_dataset(
     # переключаемся на последовательный режим, не ломая генерацию данных.
     if worker_count > 1:
         try:
-            for source_task in tasks[::max(1, len(tasks) // max(1, beacon_count))]:
+            for source_task in tasks[:: max(1, len(tasks) // max(1, beacon_count))]:
                 pickle.dumps(source_task[0])
         except Exception as exc:
             logger.warning(
                 "Источник не сериализуется для multiprocessing (%r); "
-                "генерация будет выполнена последовательно.", exc
+                "генерация будет выполнена последовательно.",
+                exc,
             )
             worker_count = 1
 
     logger.info(
         "Генерация датасета: trajectories=%d, beacons=%d, workers=%d (requested=%d)",
-        len(tasks), beacon_count, worker_count, cfg.n_workers,
+        len(tasks),
+        beacon_count,
+        worker_count,
+        cfg.n_workers,
     )
     if worker_count == 1:
         results = map(_generate_trajectory_records, tasks)
@@ -220,7 +299,9 @@ def generate_dataset(
         # map возвращает результаты в порядке исходных задач; порядок строк и
         # воспроизводимость не зависят от того, какой процесс завершился первым.
         chunksize = max(1, len(tasks) // (worker_count * 4))
-        with ProcessPoolExecutor(max_workers=worker_count, mp_context=mp.get_context("spawn")) as pool:
+        with ProcessPoolExecutor(
+            max_workers=worker_count, mp_context=mp.get_context("spawn")
+        ) as pool:
             results = pool.map(_generate_trajectory_records, tasks, chunksize=chunksize)
             records = [row for trajectory_rows in results for row in trajectory_rows]
     frame = pd.DataFrame.from_records(records)
@@ -247,27 +328,35 @@ class FeatureExtractor:
         self,
         raw_frame: pd.DataFrame,
         eligible_frame: pd.DataFrame,
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], pd.DataFrame, list[str]]:
+    ) -> tuple[
+        NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], pd.DataFrame, list[str]
+    ]:
         """Вернуть ``X, Y, sample_weight, aligned_rows, feature_names``."""
         frame_cols = self.frame_feature_columns
         absent = sorted(set(frame_cols) - set(raw_frame.columns))
         if absent:
             raise ValueError(f"В датасете отсутствуют признаки: {absent}")
         if self.config.include_beacon_params:
-            beacon_cols = sorted(
-                [c for c in raw_frame.columns if c.startswith("source_") and pd.api.types.is_numeric_dtype(raw_frame[c])],
-                key=lambda s: (s.split("_")[-1].isdigit(), s),
+            raise ValueError(
+                "include_beacon_params=True запрещён: параметры геометрии маяка "
+                "(source_*, src_s) не допускаются в признаки инференса."
             )
-        else:
-            beacon_cols = []
+        beacon_cols: list[str] = []
 
         x_rows: list[NDArray[np.float64]] = []
         y_rows: list[NDArray[np.float64]] = []
         weight_rows: list[float] = []
         metadata_rows: list[pd.Series] = []
-        feature_names = [f"t{offset}_{name}" for offset in range(self.config.window_size) for name in frame_cols]
+        feature_names = [
+            f"t{offset}_{name}" for offset in range(self.config.window_size) for name in frame_cols
+        ]
         feature_names.extend(beacon_cols)
-        eligible_keys = set(zip(eligible_frame["trajectory_id"].astype(str), eligible_frame["sample_idx"].astype(int)))
+        eligible_keys = set(
+            zip(
+                eligible_frame["trajectory_id"].astype(str),
+                eligible_frame["sample_idx"].astype(int),
+            )
+        )
 
         for trajectory_id, sequence in raw_frame.groupby("trajectory_id", sort=False):
             sequence = sequence.sort_values("sample_idx", kind="stable").reset_index(drop=True)
@@ -275,7 +364,9 @@ class FeatureExtractor:
             by_idx = {int(idx): sequence.iloc[pos] for pos, idx in enumerate(indices)}
             sequence_features = sequence[frame_cols].to_numpy(dtype=np.float64)
             finite_rows = np.all(np.isfinite(sequence_features), axis=1)
-            valid_rows = sequence.get("solver_valid", pd.Series(True, index=sequence.index)).to_numpy(bool)
+            valid_rows = sequence.get(
+                "solver_valid", pd.Series(True, index=sequence.index)
+            ).to_numpy(bool)
             acceptable_first = np.flatnonzero(finite_rows & valid_rows)
             if acceptable_first.size == 0:
                 acceptable_first = np.flatnonzero(finite_rows)
@@ -295,7 +386,9 @@ class FeatureExtractor:
                     if wanted < int(indices[0]):
                         wanted = first_valid_idx
                     hist_row = by_idx.get(wanted)
-                    if hist_row is None or not np.all(np.isfinite(hist_row[frame_cols].to_numpy(dtype=float))):
+                    if hist_row is None or not np.all(
+                        np.isfinite(hist_row[frame_cols].to_numpy(dtype=float))
+                    ):
                         previous = [int(idx) for idx in indices if idx <= wanted]
                         hist_row = None
                         for prev_idx in reversed(previous):
@@ -309,9 +402,16 @@ class FeatureExtractor:
                 if beacon_cols:
                     frame_window.extend(row[beacon_cols].to_numpy(dtype=np.float64).tolist())
                 x_rows.append(np.asarray(frame_window, dtype=np.float64))
-                delta = row[TRUE_COLUMNS].to_numpy(dtype=np.float64) - row[DIP_COLUMNS].to_numpy(dtype=np.float64)
+                delta = row[TRUE_COLUMNS].to_numpy(dtype=np.float64) - row[DIP_COLUMNS].to_numpy(
+                    dtype=np.float64
+                )
                 if self.config.target_mode == "relative":
                     delta = delta / max(float(row["r_dip"]), self.config.eps)
+                elif self.config.target_mode == "envelope":
+                    s = float(row["src_s"])
+                    r = max(float(row["r_dip"]), self.config.eps)
+                    env = s**2 / r
+                    delta = delta / env
                 y_rows.append(delta)
                 radius = max(float(row["r_dip"]), self.config.eps)
                 weight_rows.append(radius ** (-self.config.sample_weight_alpha))

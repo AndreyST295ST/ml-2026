@@ -21,6 +21,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 from catboost import CatBoostRegressor
 
+try:
+    from ml_proto.features import apply_ml_correction, apply_octant_reflection
+except ImportError:
+    from features import apply_ml_correction, apply_octant_reflection
+
 R_BINS = np.array([0.15, 0.25, 0.4, 0.6, 0.9, 1.5])
 
 
@@ -79,12 +84,11 @@ def main() -> None:
     model.save_model(str(out / "model.cbm"))
 
     # ---- оценка на независимом test ------------------------------------- #
-    r_dip = np.linalg.norm(te["p_dip"], axis=1)
-    p_ml = te["p_dip"] + r_dip[:, None] * model.predict(te["X"])
+    p_ml = apply_ml_correction(te["p_dip"], model.predict(te["X"]))
     # Честная базовая линия без ML: отражение в 1-й октант. При шуме знак a·b
     # у плоскости y=0 иногда переворачивается, и y_dip < 0 — это выброс,
     # который исправляется тривиально, без обучения.
-    p_oct = np.abs(te["p_dip"])
+    p_oct = apply_octant_reflection(te["p_dip"])
     err_dip = np.linalg.norm(te["p_dip"] - te["p_true"], axis=1)
     err_oct = np.linalg.norm(p_oct - te["p_true"], axis=1)
     err_ml = np.linalg.norm(p_ml - te["p_true"], axis=1)

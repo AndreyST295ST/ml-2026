@@ -53,6 +53,7 @@ class NearFieldCorrector:
         self.best_iteration_: int | None = None
         self.input_size_: int | None = None
         self.device_: Any = None
+        self.u_max_: float | None = None
 
     def fit(
         self,
@@ -62,6 +63,7 @@ class NearFieldCorrector:
         Y_val: ArrayLike,
         *,
         sample_weight: ArrayLike | None = None,
+        val_groups: ArrayLike | None = None,
     ) -> "NearFieldCorrector":
         Xtr = np.asarray(X_train, dtype=np.float64)
         Ytr = np.asarray(Y_train, dtype=np.float64).reshape(-1, 3)
@@ -79,10 +81,27 @@ class NearFieldCorrector:
         weights = weights / max(float(weights.mean()), 1e-12)
         self.input_size_ = int(Xtr.shape[1])
 
+        if self.feature_config.target_mode == "envelope":
+            norms = np.linalg.norm(Ytr, axis=1)
+            self.u_max_ = float(norms.max()) if norms.size else None
+        else:
+            self.u_max_ = None
+
+        if val_groups is not None:
+            val_groups = np.asarray(val_groups)
+            if val_groups.shape[0] != len(Xv):
+                raise ValueError("val_groups должен содержать одну метку на пример X_val")
+
         if self.training_config.model_type == "catboost":
+            if val_groups is not None and self.training_config.val_metric != "mean":
+                logger.warning(
+                    "CatBoost MultiRMSE не поддерживает стратифицированный early "
+                    "stopping; val_metric=%s будет проигнорирован.",
+                    self.training_config.val_metric,
+                )
             self._fit_catboost(Xtr, Ytr, Xv, Yv, weights)
         else:
-            self._fit_mlp(Xtr, Ytr, Xv, Yv, weights)
+            self._fit_mlp(Xtr, Ytr, Xv, Yv, weights, val_groups=val_groups)
         return self
 
     def _fit_catboost(self, Xtr, Ytr, Xv, Yv, weights) -> None:
@@ -139,13 +158,28 @@ class NearFieldCorrector:
             self.best_iteration_ + 1,
         )
 
+    def _feature_index(self, name: str) -> int:
+        if name in self.feature_names:
+            return self.feature_names.index(name)
+        for prefix in ("t0_",):
+            candidate = prefix + name
+            if candidate in self.feature_names:
+                return self.feature_names.index(candidate)
+        for i, f in enumerate(self.feature_names):
+            if f == name or f.endswith("_" + name):
+                return i
+        raise ValueError(
+            f"Признак {name!r} не найден в feature_names "
+            f"(первые 5: {self.feature_names[:5]}…)"
+        )
+
     @staticmethod
     def _first_metric(results: dict[str, list[float]]) -> list[float]:
         if not results:
             return []
         return [float(value) for value in next(iter(results.values()))]
 
-    def _fit_mlp(self, Xtr, Ytr, Xv, Yv, weights) -> None:
+    def _fit_mlp(self, Xtr, Ytr, Xv, Yv, weights, *, val_groups=None) -> None:
         try:
             import torch
             from sklearn.preprocessing import StandardScaler
@@ -200,7 +234,7 @@ class NearFieldCorrector:
             self.device_, torch.get_num_threads(), cfg.dataloader_num_workers,
         )
 
-        def rmse_in_meters(x_tensor, original_y, sample_weights=None) -> float:
+        def _plain_rmse(x_tensor, original_y, sample_weights=None) -> float:
             self.model.eval()
             with torch.no_grad():
                 pred_scaled = self.model(x_tensor).detach().cpu().numpy()
@@ -210,6 +244,29 @@ class NearFieldCorrector:
                 return float(np.sqrt(np.mean(squared_error)))
             ww = np.asarray(sample_weights, dtype=np.float64)
             return float(np.sqrt(np.sum(ww * squared_error) / max(ww.sum(), 1e-12)))
+
+        def _stratified_rmse(x_tensor, original_y) -> float:
+            """p90 / max / mean по пер-групповым RMSE (в тех же единицах цели)."""
+            self.model.eval()
+            with torch.no_grad():
+                pred_scaled = self.model(x_tensor).detach().cpu().numpy()
+            prediction = self.scaler_y.inverse_transform(pred_scaled)
+            err = np.linalg.norm(original_y - prediction, axis=1)
+            if val_groups is None:
+                return float(np.sqrt(np.mean(err ** 2)))
+            uniq = np.unique(val_groups)
+            per_g = np.array([
+                float(np.sqrt(np.mean(err[val_groups == g] ** 2)))
+                for g in uniq if np.sum(val_groups == g) > 0
+            ])
+            if per_g.size == 0:
+                return float("nan")
+            metric = self.training_config.val_metric
+            if metric == "max":
+                return float(per_g.max())
+            if metric == "p90":
+                return float(np.percentile(per_g, 90))
+            return float(per_g.mean())
 
         for epoch in range(1, cfg.epochs + 1):
             self.model.train()
@@ -224,28 +281,43 @@ class NearFieldCorrector:
                 loss.backward()
                 optimizer.step()
 
-            train_rmse = rmse_in_meters(xtr_tensor, Ytr, weights)
-            val_rmse = rmse_in_meters(xv_tensor, Yv)
+            train_rmse = _plain_rmse(xtr_tensor, Ytr, weights)
+            val_rmse_mean = _plain_rmse(xv_tensor, Yv)
+            val_metric_val = (
+                val_rmse_mean
+                if cfg.val_metric == "mean"
+                else _stratified_rmse(xv_tensor, Yv)
+            )
             self.history_.append({
                 "epoch": float(epoch),
                 "train_loss": train_rmse,
-                "val_loss": val_rmse,
+                "val_loss": val_metric_val,
                 "train_rmse": train_rmse,
-                "val_rmse": val_rmse,
-                "best_iteration": float(epoch if val_rmse < best_val else (self.best_iteration_ or epoch)),
+                "val_rmse": val_rmse_mean,
+                "val_metric": val_metric_val,
+                "best_iteration": float(epoch if val_metric_val < best_val else (self.best_iteration_ or epoch)),
             })
             if cfg.verbose and (epoch == 1 or epoch % 10 == 0):
-                logger.info("MLP epoch %d/%d train_RMSE=%.6g val_RMSE=%.6g", epoch, cfg.epochs, train_rmse, val_rmse)
-            if val_rmse < best_val - cfg.min_delta:
-                best_val = val_rmse
+                logger.info(
+                    "MLP epoch %d/%d  train_RMSE=%.6g  val_RMSE=%.6g  val_metric(%s)=%.6g",
+                    epoch, cfg.epochs, train_rmse, val_rmse_mean,
+                    cfg.val_metric, val_metric_val,
+                )
+            if val_metric_val < best_val - cfg.min_delta:
+                best_val = val_metric_val
                 wait = 0
                 self.best_iteration_ = epoch - 1
-                best_state = {key: value.detach().cpu().clone() for key, value in self.model.state_dict().items()}
+                best_state = {
+                    k: v.detach().cpu().clone() for k, v in self.model.state_dict().items()
+                }
             else:
                 wait += 1
                 if wait >= cfg.patience:
                     if cfg.verbose:
-                        logger.info("Early stopping на эпохе %d; лучшая эпоха=%d", epoch, (self.best_iteration_ or 0) + 1)
+                        logger.info(
+                            "Early stopping на эпохе %d; лучшая эпоха=%d",
+                            epoch, (self.best_iteration_ or 0) + 1,
+                        )
                     break
         if best_state is not None:
             self.model.load_state_dict(best_state)
@@ -274,17 +346,44 @@ class NearFieldCorrector:
             pred_scaled = self.model(torch.from_numpy(scaled).to(self.device_)).detach().cpu().numpy()
         return np.asarray(self.scaler_y.inverse_transform(pred_scaled), dtype=np.float64)
 
-    def predict_delta(self, X: ArrayLike, r_dip: ArrayLike | None = None) -> NDArray[np.float64]:
-        """Предсказать поправку в метрах в системе координат маяка."""
+    def predict_delta(
+        self,
+        X: ArrayLike,
+        r_dip: ArrayLike | None = None,
+    ) -> NDArray[np.float64]:
+        """Предсказать поправку в метрах в системе координат маяка.
+
+        Инференс не использует скрытые параметры геометрии маяка (``source_*``,
+        ``src_s``).
+        """
         arr = np.asarray(X, dtype=np.float64)
         if arr.ndim == 1:
             arr = arr.reshape(1, -1)
         prediction = self.predict_target(arr)
-        if self.feature_config.target_mode == "relative":
-            radius = np.asarray(r_dip if r_dip is not None else arr[:, 3], dtype=np.float64).reshape(-1)
+
+        def _resolve(name: str, provided: ArrayLike | None) -> NDArray[np.float64] | None:
+            if provided is not None:
+                return np.asarray(provided, dtype=np.float64).reshape(-1)
+            try:
+                return arr[:, self._feature_index(name)]
+            except ValueError:
+                return None
+
+        mode = self.feature_config.target_mode
+
+        if mode == "relative":
+            radius = _resolve("dip_r", r_dip)
+            if radius is None:
+                raise ValueError("r_dip обязателен для target_mode='relative'")
             if radius.size != len(arr):
-                raise ValueError("r_dip должен содержать одну дальность на каждый пример")
+                raise ValueError("r_dip должен содержать одно значение на пример")
             prediction = prediction * radius[:, None]
+        elif mode == "envelope":
+            raise ValueError(
+                "target_mode='envelope' требует скрытый параметр src_s при инференсе "
+                "и запрещён политикой отсутствия утечек геометрии маяка."
+            )
+
         return prediction
 
     def save(self, directory: str | Path) -> Path:
@@ -320,6 +419,7 @@ class NearFieldCorrector:
             "feature_names": self.feature_names,
             "input_size": self.input_size_,
             "best_iteration": self.best_iteration_,
+            "u_max": self.u_max_,
         }
         (path / "model_metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
         return path
@@ -339,6 +439,7 @@ class NearFieldCorrector:
         obj = cls(training_config, feature_config, feature_names=metadata.get("feature_names", []))
         obj.input_size_ = metadata.get("input_size")
         obj.best_iteration_ = metadata.get("best_iteration")
+        obj.u_max_ = metadata.get("u_max")
         if metadata["model_type"] == "catboost":
             from catboost import CatBoostRegressor
 

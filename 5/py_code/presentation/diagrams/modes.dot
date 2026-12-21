@@ -1,0 +1,27 @@
+digraph Modes {
+  rankdir=LR;
+  graph [fontname="Arial", fontsize=11, bgcolor="transparent", pad="0.15", nodesep="0.35", ranksep="0.45"];
+  node  [fontname="Arial", fontsize=10.5, shape=box, style="rounded,filled", fillcolor="#F8FAFC", color="#CBD5E1", penwidth=1.2];
+  edge  [fontname="Arial", fontsize=9.5, color="#475569", penwidth=1.2];
+
+  traj [label="Последовательность\nкадров поля y₁…y_T", fillcolor="#F8FAFC", color="#111827"];
+
+  subgraph cluster_off {
+    label="Офлайн-режим (постобработка)";
+    style="rounded,dashed"; color="#0891B2"; fontname="Arial"; fontsize=10;
+    off_agg [label="Агрегация всей\nтраектории сразу", fillcolor="#ECFEFF", color="#0891B2"];
+    off_sol [label="Единая (R*, L*)\n→ пересчёт всех кадров", fillcolor="#ECFEFF", color="#0891B2"];
+    off_agg -> off_sol;
+  }
+
+  subgraph cluster_on {
+    label="Онлайн-режим (реальное время)";
+    style="rounded,dashed"; color="#2563EB"; fontname="Arial"; fontsize=10;
+    on_upd [label="Кадр t: обновление\nсостояния точности", fillcolor="#DBEAFE", color="#2563EB"];
+    on_sol [label="Текущая (R*_t, L*_t)\n→ координата r*_t за 2.7 мс", fillcolor="#DBEAFE", color="#2563EB"];
+    on_upd -> on_sol;
+  }
+
+  traj -> off_agg;
+  traj -> on_upd;
+}

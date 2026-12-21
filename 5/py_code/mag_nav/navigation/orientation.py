@@ -114,7 +114,6 @@ class RotationMatrix:
     def to_euler(self) -> tuple[float, float, float]:
         """``(roll, pitch, yaw)`` в радианах для конвенции ZYX."""
         m = self.matrix
-        # R = Rz(yaw) Ry(pitch) Rx(roll): m[2,0] = -sin(pitch)
         pitch = np.arcsin(np.clip(-m[2, 0], -1.0, 1.0))
         if np.isclose(abs(np.cos(pitch)), 0.0):   # шарнирный замок
             roll = np.arctan2(-m[1, 2], m[1, 1])
